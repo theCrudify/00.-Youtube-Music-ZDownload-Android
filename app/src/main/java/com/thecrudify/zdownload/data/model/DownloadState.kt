@@ -6,6 +6,8 @@ import java.io.File
 sealed interface DownloadState {
     object Idle : DownloadState
     data class FetchingInfo(val message: String = t("Mengambil informasi lagu...", "Fetching track info...")) : DownloadState
+    /** Songs found for a typed [query]; picking one continues as if its link had been pasted. */
+    data class SearchResults(val query: String, val results: List<TrackInfo>) : DownloadState
     data class TrackLoaded(val trackInfo: TrackInfo) : DownloadState
     data class Downloading(
         val trackInfo: TrackInfo,

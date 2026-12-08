@@ -45,6 +45,8 @@ class DownloadManager(
     private val library: LibraryRepository,
     private val storage: MusicStorage,
     private val scope: CoroutineScope,
+    /** Each download is a Python + FFmpeg process (~150 MB RAM each). */
+    private val maxConcurrent: Int,
     private val onWorkAvailable: () -> Unit
 ) {
     private val _live = MutableStateFlow<Map<Long, LiveProgress>>(emptyMap())
@@ -62,7 +64,7 @@ class DownloadManager(
             dao.getActiveDownloads().forEach {
                 setStatus(it, DownloadStatus.FAILED, error = t("Terputus saat aplikasi ditutup. Ketuk Ulangi untuk melanjutkan.", "Interrupted when the app closed. Tap Retry to continue."))
             }
-            repeat(MAX_CONCURRENT) { launch { for (id in queue) process(id) } }
+            repeat(maxConcurrent) { launch { for (id in queue) process(id) } }
         }
     }
 
@@ -207,10 +209,5 @@ class DownloadManager(
             running -= id
             _live.update { it - id }
         }
-    }
-
-    private companion object {
-        /** Each download is a Python + FFmpeg process; two is what a low-end phone handles comfortably. */
-        const val MAX_CONCURRENT = 2
     }
 }

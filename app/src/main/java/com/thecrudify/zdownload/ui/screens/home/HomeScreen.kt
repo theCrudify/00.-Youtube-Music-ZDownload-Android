@@ -62,7 +62,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -90,22 +90,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thecrudify.zdownload.R
+import com.thecrudify.zdownload.ZDownloadApp
+import androidx.compose.ui.platform.LocalContext
 import com.thecrudify.zdownload.data.db.DownloadStatus
 import com.thecrudify.zdownload.data.model.AudioFormat
 import com.thecrudify.zdownload.data.model.DownloadState
 import com.thecrudify.zdownload.data.model.TrackInfo
+import com.thecrudify.zdownload.ui.components.ListRow
 import com.thecrudify.zdownload.ui.components.formatBytes
 import com.thecrudify.zdownload.ui.tr
 import com.thecrudify.zdownload.viewmodel.DownloadItem
 import com.thecrudify.zdownload.viewmodel.LibraryViewModel
 import com.thecrudify.zdownload.viewmodel.MainViewModel
 
-/** The Unduh tab: paste a link, pick a format, and watch the download queue below. */
+/** The Unduh tab: search for a song or paste a link, pick a format, and watch the download queue below. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(viewModel: MainViewModel, libraryVm: LibraryViewModel, onOpenSettings: () -> Unit) {
@@ -144,7 +146,12 @@ fun HomeScreen(viewModel: MainViewModel, libraryVm: LibraryViewModel, onOpenSett
                     item {
                         LinkField(
                             url = url,
-                            canSubmit = url.isNotBlank() && (state is DownloadState.Idle || state is DownloadState.Error),
+                            // With results on screen the button returns only once the text differs from what was searched
+                            canSubmit = url.isNotBlank() && when (val st = state) {
+                                is DownloadState.Idle, is DownloadState.Error -> true
+                                is DownloadState.SearchResults -> st.query != url.trim()
+                                else -> false
+                            },
                             onUrlChanged = viewModel::onUrlChanged,
                             onPaste = viewModel::pasteFromClipboard,
                             onClear = viewModel::clearUrl,
@@ -157,6 +164,7 @@ fun HomeScreen(viewModel: MainViewModel, libraryVm: LibraryViewModel, onOpenSett
                             selectedFormat = selectedFormat,
                             onFormatSelected = viewModel::selectFormat,
                             onDownload = viewModel::startDownload,
+                            onPick = viewModel::pickResult,
                             onPlay = libraryVm::playDownloaded
                         )
                     }
@@ -180,7 +188,8 @@ fun HomeScreen(viewModel: MainViewModel, libraryVm: LibraryViewModel, onOpenSett
 /** Mascot + time-of-day greeting; the mascot bobs gently (the system animation scale turns this off). */
 @Composable
 private fun Greeting() {
-    val bob by rememberInfiniteTransition(label = "mascot").animateFloat(
+    // A low-RAM phone keeps the mascot still: an endless animation redraws the screen 60 times a second
+    val bob = if (isLowRamPhone()) null else rememberInfiniteTransition(label = "mascot").animateFloat(
         initialValue = 0f,
         targetValue = -8f,
         animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -193,7 +202,7 @@ private fun Greeting() {
         Image(
             painterResource(R.drawable.mascot),
             contentDescription = null,
-            modifier = Modifier.size(168.dp).graphicsLayer { translationY = bob.dp.toPx() }
+            modifier = Modifier.size(168.dp).graphicsLayer { translationY = (bob?.value ?: 0f).dp.toPx() }
         )
         Text(
             "${greeting()} 👋",
@@ -225,15 +234,15 @@ private fun HeroBackdrop(model: String?) {
     val surface = MaterialTheme.colorScheme.surface
     Box(Modifier.fillMaxWidth().height(420.dp)) {
         if (model != null) {
-            // Modifier.blur only renders on Android 12+; below that the heavier scrim keeps text readable.
-            val strongBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            // Modifier.blur only renders on Android 12+ and is GPU-heavy; elsewhere the heavier scrim keeps text readable.
+            val strongBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isLowRamPhone()
             Crossfade(model, label = "backdrop") { m ->
                 AsyncImage(
                     model = m,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alpha = if (strongBlur) 0.7f else 0.35f,
-                    modifier = Modifier.fillMaxSize().blur(60.dp)
+                    modifier = Modifier.fillMaxSize().then(if (strongBlur) Modifier.blur(60.dp) else Modifier)
                 )
             }
         } else {
@@ -272,20 +281,20 @@ private fun LinkField(
                 onValueChange = onUrlChanged,
                 modifier = Modifier.fillMaxWidth(),
                 interactionSource = focus,
-                placeholder = { Text(tr("Link YouTube atau YouTube Music", "YouTube or YouTube Music link"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.padding(start = 8.dp)) },
+                placeholder = { Text(tr("Cari lagu atau tempel link", "Search a song or paste a link"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.padding(start = 8.dp)) },
                 trailingIcon = {
                     Box(Modifier.padding(end = 4.dp)) {
                         if (url.isEmpty()) {
                             IconButton(onClick = onPaste) { Icon(Icons.Default.ContentPaste, tr("Tempel", "Paste")) }
                         } else {
-                            IconButton(onClick = onClear) { Icon(Icons.Default.Close, tr("Hapus link", "Clear link")) }
+                            IconButton(onClick = onClear) { Icon(Icons.Default.Close, tr("Hapus", "Clear")) }
                         }
                     }
                 },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { if (canSubmit) onAnalyze() }),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { if (canSubmit) onAnalyze() }),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,
@@ -308,6 +317,7 @@ private fun StateContent(
     selectedFormat: AudioFormat,
     onFormatSelected: (AudioFormat) -> Unit,
     onDownload: (TrackInfo) -> Unit,
+    onPick: (TrackInfo) -> Unit,
     onPlay: (String) -> Unit
 ) {
     val pad = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -320,7 +330,7 @@ private fun StateContent(
         ) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             Text(
-                tr("Mengambil info lagu…", "Fetching track info…"),
+                state.message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -330,6 +340,9 @@ private fun StateContent(
                 Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                 Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
             }
+        }
+        is DownloadState.SearchResults -> Column(Modifier.padding(top = 8.dp)) {
+            state.results.forEach { SearchResultRow(it) { onPick(it) } }
         }
         is DownloadState.TrackLoaded -> TrackHero(state.trackInfo, pad) {
             FormatPicker(selectedFormat, onFormatSelected)
@@ -378,6 +391,24 @@ private fun StateContent(
                 Text(tr("Unduh juga sebagai ${selectedFormat.title}", "Also download as ${selectedFormat.title}"))
             }
         }
+    }
+}
+
+/** One found song: tap to open it with the format picker and Download button. */
+@Composable
+private fun SearchResultRow(info: TrackInfo, onClick: () -> Unit) {
+    ListRow(
+        title = info.title,
+        subtitle = listOfNotNull(info.uploader.ifBlank { null }, info.formattedDuration.takeIf { info.durationSeconds > 0 }).joinToString(" · "),
+        onClick = onClick,
+        trailing = { Icon(Icons.Default.Download, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    ) {
+        AsyncImage(
+            model = info.thumbnailUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        )
     }
 }
 
@@ -580,3 +611,6 @@ private fun DownloadRow(item: DownloadItem, vm: LibraryViewModel) {
         }
     )
 }
+
+@Composable
+private fun isLowRamPhone() = (LocalContext.current.applicationContext as ZDownloadApp).isLowRam

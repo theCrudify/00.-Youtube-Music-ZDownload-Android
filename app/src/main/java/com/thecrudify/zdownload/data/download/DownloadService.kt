@@ -21,7 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
 /**
@@ -37,6 +39,7 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    @OptIn(FlowPreview::class)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val app = application as ZDownloadApp
         if (intent?.action == ACTION_CANCEL_ALL) {
@@ -48,7 +51,8 @@ class DownloadService : Service() {
             watcher = scope.launch {
                 combine(app.database.dao().observeDownloads(), app.downloads.live) { all, live ->
                     all.filter { it.statusEnum.isActive } to live
-                }.collect { (active, live) ->
+                    // A notification redraw costs System UI too; once a second is plenty
+                }.sample(1_000).collect { (active, live) ->
                     if (active.isEmpty()) {
                         ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                         stopSelf()

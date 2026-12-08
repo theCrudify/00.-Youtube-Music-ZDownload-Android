@@ -316,6 +316,19 @@ class LibraryRepository(
         VerifyResult(all.size, missing)
     }
 
+    /**
+     * Re-saves covers stored before covers were shrunk on save. The old file is deleted only after
+     * the database points at the new one, so an interrupted run never leaves a track without a cover.
+     */
+    suspend fun shrinkOldArtwork() = withContext(Dispatchers.IO) {
+        for (track in dao.getAllTracks()) {
+            val old = track.entity.artworkPath?.let(::File)?.takeIf { it.isFile } ?: continue
+            val small = storage.shrinkArtwork(old.readBytes()) ?: continue
+            dao.setArtworkPath(track.id, storage.writeArtwork(track.id, small))
+            old.delete()
+        }
+    }
+
     suspend fun markMissing(trackId: String) = dao.setMissing(trackId, true)
 
     suspend fun stats(): StorageStats = withContext(Dispatchers.IO) {

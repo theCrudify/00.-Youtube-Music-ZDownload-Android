@@ -16,6 +16,18 @@ object YtDlp {
         return HOSTS.any { host == it || host.endsWith(".$it") }
     }
 
+    private val CLOCK = Regex("""\d+(:\d\d){1,2}""")
+
+    /**
+     * Splits YouTube Music's line under a song title, "Artist • Album • 3:45", into artist and seconds.
+     * Either part can be missing: the artist is then "" and the duration 0.
+     */
+    fun parseSongLine(line: String): Pair<String, Long> {
+        val parts = line.split(" • ").map { it.trim() }
+        val seconds = parts.lastOrNull { CLOCK.matches(it) }?.split(":")?.fold(0L) { acc, n -> acc * 60 + n.toLong() } ?: 0L
+        return parts.first().takeUnless { CLOCK.matches(it) }.orEmpty() to seconds
+    }
+
     private val SPEED = Regex("""at\s+([\d.]+\s?[KMG]?i?B/s)""")
 
     /** "[download]  42.0% of 3.27MiB at 1.20MiB/s ETA 00:02" -> "1.20MiB/s" */

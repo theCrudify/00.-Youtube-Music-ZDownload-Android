@@ -2,6 +2,7 @@ package com.thecrudify.zdownload.data.repository
 
 import com.thecrudify.zdownload.ui.t
 import android.content.Context
+import android.util.Log
 import com.thecrudify.zdownload.ZDownloadApp
 import com.thecrudify.zdownload.data.download.YtDlp
 import com.thecrudify.zdownload.data.model.AudioFormat
@@ -12,8 +13,15 @@ import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class DownloadedFiles(val audio: File, val artwork: File?)
 
@@ -68,6 +76,94 @@ class YoutubeDownloaderRepository(private val context: Context) {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * Finds songs on YouTube Music by name; the picked result then goes through [fetchTrackInfo] like a pasted link.
+     * Asks YouTube Music directly first: one small request, with artist and duration. That endpoint is
+     * unofficial, so when it fails or changes shape, yt-dlp's slower title-only search takes over.
+     */
+    suspend fun search(query: String): Result<List<TrackInfo>> = withContext(Dispatchers.IO) {
+        try {
+            runCatching { searchMusicApi(query) }
+                .onFailure { Log.w("Search", "YouTube Music API search failed, using yt-dlp: ${it.message}") }
+                .getOrNull()?.takeIf { it.isNotEmpty() }?.let { return@withContext Result.success(it) }
+            awaitEngines()
+            // "#songs" = YouTube Music's Songs tab: audio tracks, not music videos or podcasts
+            val request = YoutubeDLRequest("https://music.youtube.com/search?q=${URLEncoder.encode(query, "UTF-8")}#songs")
+            request.addOption("--flat-playlist")
+            request.addOption("--dump-single-json")
+            request.addOption("--playlist-end", SEARCH_LIMIT.toString())
+            val entries = JSONObject(YoutubeDL.getInstance().execute(request).out).optJSONArray("entries")
+            Result.success(List(entries?.length() ?: 0) { entries!!.getJSONObject(it) }.mapNotNull { e ->
+                val id = e.optString("id").ifBlank { return@mapNotNull null }
+                TrackInfo(
+                    id = id,
+                    title = e.optString("title").ifBlank { return@mapNotNull null },
+                    uploader = sequenceOf("uploader", "channel").map { e.optString(it) }.firstOrNull { it.isNotBlank() && it != "null" }.orEmpty(),
+                    durationSeconds = e.optDouble("duration", 0.0).let { if (it.isNaN()) 0L else it.toLong() },
+                    thumbnailUrl = "https://i.ytimg.com/vi/$id/mqdefault.jpg",
+                    originalUrl = "https://music.youtube.com/watch?v=$id"
+                )
+            })
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun searchMusicApi(query: String): List<TrackInfo> {
+        val body = JSONObject()
+            .put("query", query)
+            .put("params", SONGS_FILTER)
+            .put("context", JSONObject().put("client", JSONObject()
+                .put("clientName", "WEB_REMIX")
+                // The web player's version is "1.<date>.01.00"; a stale date gets an old page layout
+                .put("clientVersion", "1.${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.01.00")))
+        val connection = (URL("https://music.youtube.com/youtubei/v1/search?prettyPrint=false").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Origin", "https://music.youtube.com")
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            val rows = ArrayList<JSONObject>()
+            collectSongRows(JSONObject(connection.inputStream.bufferedReader().use { it.readText() }), rows)
+            return rows.mapNotNull { row ->
+                val id = row.optJSONObject("playlistItemData")?.optString("videoId").orEmpty().ifBlank { return@mapNotNull null }
+                val (artist, seconds) = YtDlp.parseSongLine(columnText(row, 1))
+                TrackInfo(
+                    id = id,
+                    title = columnText(row, 0).ifBlank { return@mapNotNull null },
+                    uploader = artist,
+                    durationSeconds = seconds,
+                    thumbnailUrl = "https://i.ytimg.com/vi/$id/mqdefault.jpg",
+                    originalUrl = "https://music.youtube.com/watch?v=$id"
+                )
+            }.take(SEARCH_LIMIT)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    // Song rows sit several levels deep and the nesting changes between page layouts, so walk the whole reply
+    private fun collectSongRows(node: Any?, into: MutableList<JSONObject>) {
+        when (node) {
+            is JSONObject -> node.keys().forEach { key ->
+                val child = node.opt(key)
+                if (key == "musicResponsiveListItemRenderer" && child is JSONObject) into += child else collectSongRows(child, into)
+            }
+            is JSONArray -> for (i in 0 until node.length()) collectSongRows(node.opt(i), into)
+        }
+    }
+
+    private fun columnText(row: JSONObject, column: Int): String {
+        val runs = row.optJSONArray("flexColumns")?.optJSONObject(column)
+            ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")?.optJSONArray("runs")
+        return List(runs?.length() ?: 0) { runs!!.optJSONObject(it)?.optString("text").orEmpty() }.joinToString("")
     }
 
     /**
@@ -138,6 +234,9 @@ class YoutubeDownloaderRepository(private val context: Context) {
     }
 
     private companion object {
+        const val SEARCH_LIMIT = 15
+        // YouTube Music's own code for the "Songs" tab of a search
+        const val SONGS_FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
         val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp")
         val HELPER_EXTENSIONS = IMAGE_EXTENSIONS + setOf("part", "ytdl", "json", "tmp")
     }

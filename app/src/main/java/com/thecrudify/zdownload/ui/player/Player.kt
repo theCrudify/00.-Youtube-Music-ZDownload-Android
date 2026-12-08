@@ -66,6 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -118,7 +120,7 @@ private fun rememberCoverColor(path: String?): Color? {
     return color
 }
 
-/** Always-visible bar above the navigation: what's playing, play/pause, next, progress. Tap to open Now Playing. */
+/** Always-visible floating card above the navigation: what's playing, play/pause, next, progress. Tap to open Now Playing. */
 @Composable
 fun MiniPlayer(playback: PlaybackController, state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Modifier) {
     val current = state.current ?: return
@@ -126,13 +128,11 @@ fun MiniPlayer(playback: PlaybackController, state: PlayerState, onExpand: () ->
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClickLabel = tr("Buka pemutar", "Open player"), onClick = onExpand)
     ) {
-        LinearProgressIndicator(
-            progress = { if (state.durationMs > 0) (position.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f },
-            modifier = Modifier.fillMaxWidth().height(2.dp)
-        )
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -153,6 +153,13 @@ fun MiniPlayer(playback: PlaybackController, state: PlayerState, onExpand: () ->
                 Icon(Icons.Default.SkipNext, contentDescription = tr("Berikutnya", "Next"))
             }
         }
+        LinearProgressIndicator(
+            progress = { if (state.durationMs > 0) (position.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f },
+            modifier = Modifier.fillMaxWidth().height(2.dp),
+            trackColor = Color.Transparent,
+            gapSize = 0.dp,
+            drawStopIndicator = {}
+        )
     }
 }
 
@@ -171,12 +178,12 @@ fun ExpandedPlayer(
 ) {
     val current = state.current
     var activeTab by rememberSaveable { mutableStateOf("artwork") } // "artwork", "queue", "lyrics"
-    // 0.25 keeps onSurfaceVariant text at ~4.5:1 even on near-white or near-black covers.
     val coverColor = rememberCoverColor(current?.artworkPath)
-    val background by animateColorAsState(
-        coverColor?.let { lerp(MaterialTheme.colorScheme.surface, it, 0.25f) } ?: MaterialTheme.colorScheme.surfaceContainer,
-        label = "playerBackground"
-    )
+    val tint by animateColorAsState(coverColor ?: MaterialTheme.colorScheme.surfaceContainer, label = "playerBackground")
+    // Cover color glows from the top and fades out; the controls sit in the lower half, where the mix stays
+    // under 0.25 so onSurfaceVariant text keeps ~4.5:1 even on near-white or near-black covers.
+    val surface = MaterialTheme.colorScheme.surface
+    val background = Brush.verticalGradient(listOf(lerp(surface, tint, 0.4f), lerp(surface, tint, 0.08f)))
 
     // Drawn outside the Scaffold, so nothing else sets the default text/icon color here.
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -204,7 +211,6 @@ fun ExpandedPlayer(
                         else -> tr("Sedang diputar", "Now playing")
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = { activeTab = if (activeTab == "lyrics") "artwork" else "lyrics" }) {
@@ -236,7 +242,7 @@ fun ExpandedPlayer(
                         when (activeTab) {
                             "queue" -> QueueList(playback, state)
                             "lyrics" -> LyricsView(lyrics, onEditLyrics)
-                            else -> Artwork(current.artworkPath, Modifier.fillMaxHeight(0.85f).aspectRatio(1f), shape = MaterialTheme.shapes.large)
+                            else -> Artwork(current.artworkPath, Modifier.fillMaxHeight(0.85f).aspectRatio(1f).shadow(24.dp, MaterialTheme.shapes.extraLarge), shape = MaterialTheme.shapes.extraLarge)
                         }
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
@@ -248,7 +254,8 @@ fun ExpandedPlayer(
                     when (activeTab) {
                         "queue" -> QueueList(playback, state)
                         "lyrics" -> LyricsView(lyrics, onEditLyrics)
-                        else -> Artwork(current.artworkPath, Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f), shape = MaterialTheme.shapes.large)
+                        // No fillMaxWidth: on a short screen the cover shrinks to the free height instead of covering the title
+                        else -> Artwork(current.artworkPath, Modifier.padding(vertical = 8.dp).widthIn(max = 360.dp).aspectRatio(1f).shadow(24.dp, MaterialTheme.shapes.extraLarge), shape = MaterialTheme.shapes.extraLarge)
                     }
                 }
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,7 +21,7 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -96,157 +97,171 @@ fun SettingsScreen(
         )
 
         // 1. Appearance
-        SectionTitle(stringResource(R.string.settings_section_appearance), first = true)
-        LabeledSetting(stringResource(R.string.theme_mode_title)) {
-            Segments(
-                options = listOf(
-                    ThemeMode.SYSTEM to stringResource(R.string.theme_system),
-                    ThemeMode.LIGHT to stringResource(R.string.theme_light),
-                    ThemeMode.DARK to stringResource(R.string.theme_dark)
-                ),
-                isSelected = { it == themeMode },
-                onSelect = libraryVm::setThemeMode
-            )
+        Section(stringResource(R.string.settings_section_appearance)) {
+            LabeledSetting(stringResource(R.string.theme_mode_title)) {
+                Segments(
+                    options = listOf(
+                        ThemeMode.SYSTEM to stringResource(R.string.theme_system),
+                        ThemeMode.LIGHT to stringResource(R.string.theme_light),
+                        ThemeMode.DARK to stringResource(R.string.theme_dark)
+                    ),
+                    isSelected = { it == themeMode },
+                    onSelect = libraryVm::setThemeMode
+                )
+            }
         }
 
         // 2. Language
-        SectionTitle(stringResource(R.string.settings_section_language))
-        LabeledSetting(stringResource(R.string.language_title)) {
-            val normalizedLang = language.trim().uppercase()
-            Segments(
-                options = listOf("SYSTEM" to stringResource(R.string.language_system), "ID" to "Indonesia", "EN" to "English"),
-                isSelected = {
-                    when (it) {
-                        "SYSTEM" -> normalizedLang == "SYSTEM" || normalizedLang.isBlank()
-                        "ID" -> normalizedLang == "ID" || normalizedLang == "IN"
-                        else -> normalizedLang == "EN"
-                    }
-                },
-                onSelect = { libraryVm.setLanguage(it) }
-            )
+        Section(stringResource(R.string.settings_section_language)) {
+            LabeledSetting(stringResource(R.string.language_title)) {
+                val normalizedLang = language.trim().uppercase()
+                Segments(
+                    options = listOf("SYSTEM" to stringResource(R.string.language_system), "ID" to "Indonesia", "EN" to "English"),
+                    isSelected = {
+                        when (it) {
+                            "SYSTEM" -> normalizedLang == "SYSTEM" || normalizedLang.isBlank()
+                            "ID" -> normalizedLang == "ID" || normalizedLang == "IN"
+                            else -> normalizedLang == "EN"
+                        }
+                    },
+                    onSelect = { libraryVm.setLanguage(it) }
+                )
+            }
         }
 
         // 3. Playback defaults
-        SectionTitle(stringResource(R.string.settings_section_playback))
-        LabeledSetting(stringResource(R.string.playback_speed)) {
-            Segments(
-                options = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).map { it to "${it}x" },
-                isSelected = { kotlin.math.abs(defaultSpeed - it) < 0.05f },
-                onSelect = { libraryVm.setDefaultSpeed(it) },
-                // Five segments are too narrow for the check mark on small phones.
-                showCheck = false
+        Section(stringResource(R.string.settings_section_playback)) {
+            LabeledSetting(stringResource(R.string.playback_speed)) {
+                Segments(
+                    options = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).map { it to it.toString().removeSuffix(".0") },
+                    isSelected = { kotlin.math.abs(defaultSpeed - it) < 0.05f },
+                    onSelect = { libraryVm.setDefaultSpeed(it) },
+                    // Five segments on a 320dp phone leave ~30dp per label: no check mark, no "x" suffix.
+                    showCheck = false
+                )
+            }
+            LabeledSetting(stringResource(R.string.playback_repeat)) {
+                Segments(
+                    options = listOf(0 to tr("Mati", "Off"), 1 to tr("Semua", "All"), 2 to tr("Satu", "One")),
+                    isSelected = { it == defaultRepeat },
+                    onSelect = { libraryVm.setDefaultRepeat(it) }
+                )
+            }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.playback_shuffle)) },
+                supportingContent = { Text(if (defaultShuffle) tr("Aktif", "On") else tr("Nonaktif", "Off")) },
+                trailingContent = { Switch(checked = defaultShuffle, onCheckedChange = { libraryVm.setDefaultShuffle(it) }) },
+                modifier = Modifier.clickable { libraryVm.setDefaultShuffle(!defaultShuffle) }
             )
         }
-        LabeledSetting(stringResource(R.string.playback_repeat)) {
-            Segments(
-                options = listOf(0 to tr("Mati", "Off"), 1 to tr("Semua", "All"), 2 to tr("Satu", "One")),
-                isSelected = { it == defaultRepeat },
-                onSelect = { libraryVm.setDefaultRepeat(it) }
-            )
-        }
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.playback_shuffle)) },
-            supportingContent = { Text(if (defaultShuffle) tr("Aktif", "On") else tr("Nonaktif", "Off")) },
-            trailingContent = { Switch(checked = defaultShuffle, onCheckedChange = { libraryVm.setDefaultShuffle(it) }) },
-            modifier = Modifier.clickable { libraryVm.setDefaultShuffle(!defaultShuffle) }
-        )
 
         // 4. Downloads
-        SectionTitle(stringResource(R.string.settings_section_downloads))
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.default_format_title)) },
-            supportingContent = { Text("${defaultFormat.title} (${defaultFormat.badge})") },
-            trailingContent = {
-                Box {
-                    Text(stringResource(R.string.change), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    DropdownMenu(expanded = formatDropdownExpanded, onDismissRequest = { formatDropdownExpanded = false }) {
-                        AudioFormat.entries.forEach { format ->
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(format.title)
-                                        Text(format.badge, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Section(stringResource(R.string.settings_section_downloads)) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.default_format_title)) },
+                supportingContent = { Text("${defaultFormat.title} (${defaultFormat.badge})") },
+                trailingContent = {
+                    Box {
+                        Text(stringResource(R.string.change), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        DropdownMenu(expanded = formatDropdownExpanded, onDismissRequest = { formatDropdownExpanded = false }) {
+                            AudioFormat.entries.forEach { format ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(format.title)
+                                            Text(format.badge, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    },
+                                    onClick = {
+                                        mainVm.selectFormat(format)
+                                        formatDropdownExpanded = false
                                     }
-                                },
-                                onClick = {
-                                    mainVm.selectFormat(format)
-                                    formatDropdownExpanded = false
-                                }
-                            )
+                                )
+                            }
                         }
                     }
-                }
-            },
-            modifier = Modifier.clickable { formatDropdownExpanded = true }
-        )
-
-        // 5. Storage
-        SectionTitle(stringResource(R.string.settings_section_storage))
-        val total = stats?.totalBytes ?: 1L
-        val free = stats?.freeBytes ?: 0L
-        val music = stats?.musicBytes ?: 0L
-        val artwork = stats?.artworkBytes ?: 0L
-        val temp = stats?.tempBytes ?: 0L
-        val usedFraction = ((music + artwork + temp).toFloat() / total.toFloat()).coerceIn(0f, 1f)
-
-        StatRow(stringResource(R.string.storage_total_music), formatBytes(music))
-        StatRow(stringResource(R.string.storage_free_space), formatBytes(free))
-        LinearProgressIndicator(
-            progress = { usedFraction },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-        )
-        StatRow(stringResource(R.string.storage_tracks_in_library), "${allTracks.size}")
-        StatRow(stringResource(R.string.storage_artwork_cache), formatBytes(artwork))
-        StatRow(stringResource(R.string.storage_temp_files), formatBytes(temp))
-        StatRow(stringResource(R.string.storage_total_capacity), formatBytes(total))
-        stats?.musicPath?.let { path ->
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.storage_folder_location)) },
-                supportingContent = { Text(path) }
+                },
+                modifier = Modifier.clickable { formatDropdownExpanded = true }
             )
         }
-        ActionRow(Icons.Default.Verified, stringResource(R.string.btn_verify_files)) { libraryVm.verifyLibrary() }
-        ActionRow(Icons.Default.CleaningServices, stringResource(R.string.btn_clear_temp)) { libraryVm.clearTemp() }
+
+        // 5. Storage
+        Section(stringResource(R.string.settings_section_storage)) {
+            val total = stats?.totalBytes ?: 1L
+            val free = stats?.freeBytes ?: 0L
+            val music = stats?.musicBytes ?: 0L
+            val artwork = stats?.artworkBytes ?: 0L
+            val temp = stats?.tempBytes ?: 0L
+            val usedFraction = ((music + artwork + temp).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+
+            StatRow(stringResource(R.string.storage_total_music), formatBytes(music))
+            StatRow(stringResource(R.string.storage_free_space), formatBytes(free))
+            LinearProgressIndicator(
+                progress = { usedFraction },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            StatRow(stringResource(R.string.storage_tracks_in_library), "${allTracks.size}")
+            StatRow(stringResource(R.string.storage_artwork_cache), formatBytes(artwork))
+            StatRow(stringResource(R.string.storage_temp_files), formatBytes(temp))
+            StatRow(stringResource(R.string.storage_total_capacity), formatBytes(total))
+            stats?.musicPath?.let { path ->
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.storage_folder_location)) },
+                    supportingContent = { Text(path) }
+                )
+            }
+            ActionRow(Icons.Default.Verified, stringResource(R.string.btn_verify_files)) { libraryVm.verifyLibrary() }
+            ActionRow(Icons.Default.CleaningServices, stringResource(R.string.btn_clear_temp)) { libraryVm.clearTemp() }
+        }
 
         // 6. File operations
-        SectionTitle(stringResource(R.string.settings_section_file_ops))
-        ActionRow(Icons.Default.FileOpen, stringResource(R.string.import_local_audio), stringResource(R.string.import_local_audio_desc)) {
-            importPicker.launch(arrayOf("audio/*"))
-        }
-        ActionRow(Icons.Default.FolderCopy, stringResource(R.string.export_all_music), stringResource(R.string.export_all_music_desc)) {
-            exportPicker.launch(null)
+        Section(stringResource(R.string.settings_section_file_ops)) {
+            ActionRow(Icons.Default.FileOpen, stringResource(R.string.import_local_audio), stringResource(R.string.import_local_audio_desc)) {
+                importPicker.launch(arrayOf("audio/*"))
+            }
+            ActionRow(Icons.Default.FolderCopy, stringResource(R.string.export_all_music), stringResource(R.string.export_all_music_desc)) {
+                exportPicker.launch(null)
+            }
         }
 
         // 7. About
-        SectionTitle(stringResource(R.string.settings_section_about))
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.app_name)) },
-            supportingContent = { Text(stringResource(R.string.app_version_info)) }
-        )
-        ListItem(
-            headlineContent = { Text(tr("Dibuat oleh", "Made by")) },
-            supportingContent = { Text(stringResource(R.string.author)) }
-        )
-        Text(
-            text = stringResource(R.string.app_description),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
+        Section(stringResource(R.string.settings_section_about)) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.app_name)) },
+                supportingContent = { Text(stringResource(R.string.app_version_info)) }
+            )
+            ListItem(
+                headlineContent = { Text(tr("Dibuat oleh", "Made by")) },
+                supportingContent = { Text(stringResource(R.string.author)) }
+            )
+            Text(
+                text = stringResource(R.string.app_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
     }
 }
 
+/** One settings group: a title above a rounded card. */
 @Composable
-private fun SectionTitle(text: String, first: Boolean = false) {
-    if (!first) HorizontalDivider(Modifier.padding(top = 8.dp))
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(
-        text = text,
+        text = title,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
+            .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp)
             .semantics { heading() }
     )
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+    Surface(color = card, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        // ListItem and SegmentedButton paint themselves with `surface`; inside the card that must be the card color
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(surface = card)) {
+            Column(Modifier.padding(vertical = 8.dp), content = content)
+        }
+    }
 }
 
 @Composable

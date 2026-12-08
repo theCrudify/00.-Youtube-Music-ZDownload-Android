@@ -60,7 +60,6 @@ import com.thecrudify.zdownload.ui.screens.library.LibraryScreen
 import com.thecrudify.zdownload.ui.screens.playlists.PlaylistsScreen
 import com.thecrudify.zdownload.ui.screens.settings.SettingsScreen
 import com.thecrudify.zdownload.ui.theme.ZDownloadTheme
-import com.thecrudify.zdownload.ui.tr
 import com.thecrudify.zdownload.viewmodel.LibraryViewModel
 import com.thecrudify.zdownload.viewmodel.MainViewModel
 

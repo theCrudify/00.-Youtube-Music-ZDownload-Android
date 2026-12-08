@@ -54,6 +54,9 @@ abstract class LibraryDao {
     @Query("UPDATE tracks SET isMissing = :missing WHERE id = :id")
     abstract suspend fun setMissing(id: String, missing: Boolean)
 
+    @Query("UPDATE tracks SET artworkPath = :path WHERE id = :id")
+    abstract suspend fun setArtworkPath(id: String, path: String)
+
     @Query("SELECT COALESCE(SUM(fileSize), 0) FROM tracks WHERE isMissing = 0")
     abstract fun observeLibraryBytes(): Flow<Long>
 

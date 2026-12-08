@@ -2,7 +2,10 @@ package com.thecrudify.zdownload.data.storage
 
 import com.thecrudify.zdownload.ui.t
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.StatFs
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 
@@ -66,8 +69,41 @@ class MusicStorage(private val context: Context) {
 
     fun saveArtwork(trackId: String, bytes: ByteArray, extension: String = "jpg"): String {
         deleteArtwork(trackId)
+        return writeArtwork(trackId, bytes, extension)
+    }
+
+    /** Writes a cover file (shrunk when oversized) and leaves the track's other cover files alone. */
+    fun writeArtwork(trackId: String, bytes: ByteArray, extension: String = "jpg"): String {
+        val small = shrinkArtwork(bytes)
+        val data = small ?: bytes
+        val ext = if (small != null) "jpg" else extension
         // Timestamp in the name: a replaced cover gets a new path, so image caches cannot show the old one
-        return File(artworkDir, "$trackId-${System.currentTimeMillis()}.$extension").apply { writeBytes(bytes) }.absolutePath
+        return File(artworkDir, "$trackId-${System.currentTimeMillis()}.$ext").apply { writeBytes(data) }.absolutePath
+    }
+
+    /**
+     * Re-encodes covers larger than [MAX_ARTWORK_PX] as a smaller JPEG; null when already small or not decodable.
+     * A 3000px cover is several MB on disk and ~36 MB of RAM to decode, for no visible gain on a phone.
+     */
+    fun shrinkArtwork(bytes: ByteArray): ByteArray? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        if (longest <= MAX_ARTWORK_PX) return null
+        var sample = 1
+        while (longest / (sample * 2) >= MAX_ARTWORK_PX) sample *= 2
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return null
+        val scale = MAX_ARTWORK_PX.toFloat() / maxOf(decoded.width, decoded.height)
+        val bitmap = if (scale < 1f) {
+            Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true)
+        } else decoded
+        if (bitmap !== decoded) decoded.recycle()
+        return ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            bitmap.recycle()
+            out.toByteArray()
+        }
     }
 
     fun deleteArtwork(trackId: String) {
@@ -84,5 +120,9 @@ class MusicStorage(private val context: Context) {
             it.deleteRecursively()
         }
         return freed
+    }
+
+    private companion object {
+        const val MAX_ARTWORK_PX = 1000
     }
 }

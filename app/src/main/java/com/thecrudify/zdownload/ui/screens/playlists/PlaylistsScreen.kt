@@ -2,7 +2,6 @@ package com.thecrudify.zdownload.ui.screens.playlists
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,11 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thecrudify.zdownload.R
 import com.thecrudify.zdownload.ui.components.ConfirmDialog
 import com.thecrudify.zdownload.ui.components.EmptyState
+import com.thecrudify.zdownload.ui.components.ListRow
 import com.thecrudify.zdownload.ui.components.ScreenHeader
 import com.thecrudify.zdownload.ui.components.TextInputDialog
 import com.thecrudify.zdownload.ui.components.TrackActionDialogs
@@ -86,10 +85,10 @@ fun PlaylistsScreen(vm: LibraryViewModel) {
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(playlists, key = { it.playlist.id }) { item ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { vm.openPlaylistId.value = item.playlist.id }.padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ListRow(
+                        title = item.playlist.name,
+                        subtitle = tr("${item.trackCount} lagu", "${item.trackCount} songs"),
+                        onClick = { vm.openPlaylistId.value = item.playlist.id }
                     ) {
                         Box(
                             modifier = Modifier
@@ -99,10 +98,6 @@ fun PlaylistsScreen(vm: LibraryViewModel) {
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(item.playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(tr("${item.trackCount} lagu", "${item.trackCount} songs"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

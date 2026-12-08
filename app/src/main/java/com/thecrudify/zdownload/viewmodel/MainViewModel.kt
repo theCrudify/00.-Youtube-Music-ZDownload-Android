@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.thecrudify.zdownload.ZDownloadApp
 import com.thecrudify.zdownload.data.db.DownloadStatus
 import com.thecrudify.zdownload.data.download.EnqueueResult
+import com.thecrudify.zdownload.data.download.YtDlp
 import com.thecrudify.zdownload.data.db.Track
 import com.thecrudify.zdownload.data.model.AudioFormat
 import com.thecrudify.zdownload.data.model.DownloadState
@@ -24,7 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 
-/** The "add a song" flow on Home: paste a link, analyze it, pick a format, hand it to the download queue. */
+/** The "add a song" flow on Home: paste a link or search by name, analyze it, pick a format, hand it to the download queue. */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as ZDownloadApp
@@ -43,6 +44,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val sharedLinks: SharedFlow<Unit> = _sharedLinks
 
     private var analyzeJob: Job? = null
+    // The list a song was picked from, so clearing the picked song goes back to it instead of losing the search
+    private var lastSearch: DownloadState.SearchResults? = null
     private var watchJob: Job? = null
 
     init {
@@ -57,6 +60,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onSharedLink(url: String) {
+        lastSearch = null
         _url.value = url
         _sharedLinks.tryEmit(Unit)
         analyzeUrl()
@@ -65,14 +69,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearUrl() {
         analyzeJob?.cancel()
         watchJob?.cancel() // stops watching only; the download itself keeps running in the queue
-        _url.value = ""
-        _downloadState.value = DownloadState.Idle
+        val back = lastSearch.takeIf { _downloadState.value !is DownloadState.SearchResults }
+        lastSearch = back
+        _url.value = back?.query.orEmpty()
+        _downloadState.value = back ?: DownloadState.Idle
     }
 
     fun pasteFromClipboard() {
         val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
         if (text.isNotEmpty()) {
+            lastSearch = null
             _url.value = text
             analyzeUrl()
         }
@@ -86,9 +93,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun analyzeUrl() {
         val currentUrl = _url.value.trim()
         if (currentUrl.isEmpty()) {
-            _downloadState.value = DownloadState.Error(t("Masukkan link YouTube atau YouTube Music terlebih dahulu.", "Enter a YouTube or YouTube Music link first."))
+            _downloadState.value = DownloadState.Error(t("Ketik judul lagu atau tempel link YouTube terlebih dahulu.", "Type a song name or paste a YouTube link first."))
             return
         }
+        // Anything that isn't a link is a search; other links still go to the engine, which explains what it accepts
+        if (!currentUrl.contains("://")) return search(currentUrl)
         watchJob?.cancel()
         analyzeJob?.cancel()
         analyzeJob = viewModelScope.launch {
@@ -97,6 +106,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { _downloadState.value = DownloadState.TrackLoaded(it) }
                 .onFailure { _downloadState.value = DownloadState.Error(t("Gagal mengambil info: ", "Couldn't fetch info: ") + (it.localizedMessage ?: t("Terjadi kesalahan", "Something went wrong"))) }
         }
+    }
+
+    private fun search(query: String) {
+        watchJob?.cancel()
+        analyzeJob?.cancel()
+        analyzeJob = viewModelScope.launch {
+            _downloadState.value = DownloadState.FetchingInfo(t("Mencari di YouTube Music…", "Searching YouTube Music…"))
+            app.engine.search(query)
+                .onSuccess { results ->
+                    _downloadState.value = if (results.isEmpty()) {
+                        DownloadState.Error(t("Tidak ada lagu yang cocok dengan \"$query\".", "No songs match \"$query\"."))
+                    } else {
+                        DownloadState.SearchResults(query, results).also { lastSearch = it }
+                    }
+                }
+                .onFailure { _downloadState.value = DownloadState.Error(t("Pencarian gagal: ", "Search failed: ") + YtDlp.summarizeError(it.message)) }
+        }
+    }
+
+    /** Opens a search result exactly as if its link had been pasted. */
+    fun pickResult(result: TrackInfo) {
+        _url.value = result.originalUrl
+        analyzeUrl()
     }
 
     /** Queues the download and mirrors its real state onto this screen. The work itself runs in DownloadManager. */

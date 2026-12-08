@@ -1,5 +1,7 @@
 package com.thecrudify.zdownload.data.model
 
+import com.thecrudify.zdownload.ui.components.formatDuration
+
 data class TrackInfo(
     val id: String,
     val title: String,
@@ -8,15 +10,5 @@ data class TrackInfo(
     val thumbnailUrl: String,
     val originalUrl: String
 ) {
-    val formattedDuration: String
-        get() {
-            val hours = durationSeconds / 3600
-            val minutes = (durationSeconds % 3600) / 60
-            val seconds = durationSeconds % 60
-            return if (hours > 0) {
-                String.format("%d:%02d:%02d", hours, minutes, seconds)
-            } else {
-                String.format("%d:%02d", minutes, seconds)
-            }
-        }
+    val formattedDuration: String get() = formatDuration(durationSeconds * 1000)
 }

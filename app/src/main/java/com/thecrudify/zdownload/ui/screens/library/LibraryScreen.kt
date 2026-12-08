@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.GridView
@@ -90,6 +89,7 @@ import com.thecrudify.zdownload.data.library.LibrarySection
 import com.thecrudify.zdownload.data.library.TrackGroup
 import com.thecrudify.zdownload.data.library.TrackSort
 import com.thecrudify.zdownload.ui.components.Artwork
+import com.thecrudify.zdownload.ui.components.ListRow
 import com.thecrudify.zdownload.ui.components.EmptyState
 import com.thecrudify.zdownload.ui.components.TrackActionDialogs
 import com.thecrudify.zdownload.ui.components.TrackActionState
@@ -377,21 +377,6 @@ private fun LibraryGrid(content: LazyGridScope.() -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
         content = content
     )
-}
-
-@Composable
-private fun ListRow(title: String, subtitle: String, onClick: () -> Unit, inset: Dp = 16.dp, art: @Composable () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = inset, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        art()
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
 }
 
 @Composable

@@ -291,4 +291,13 @@ class CoreLogicTest {
         assertEquals(LibraryQuery.NO_ALBUM, LibraryQuery.groupKey(emptyTrack, LibrarySection.ALBUMS))
         assertEquals(LibraryQuery.NO_GENRE, LibraryQuery.groupKey(emptyTrack, LibrarySection.GENRES))
     }
+
+    @Test
+    fun songLineSplitsArtistAndDuration() {
+        assertEquals("The 1975" to 326L, YtDlp.parseSongLine("The 1975 • Being Funny In A Foreign Language • 5:26"))
+        assertEquals("Artist A & Artist B" to 3725L, YtDlp.parseSongLine("Artist A & Artist B • Album • 1:02:05"))
+        assertEquals("Solo" to 0L, YtDlp.parseSongLine("Solo"))
+        assertEquals("" to 200L, YtDlp.parseSongLine("3:20"))
+        assertEquals("" to 0L, YtDlp.parseSongLine(""))
+    }
 }

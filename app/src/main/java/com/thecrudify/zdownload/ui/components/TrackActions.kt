@@ -3,6 +3,7 @@ package com.thecrudify.zdownload.ui.components
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -77,7 +78,8 @@ fun rememberTrackActions(): TrackActionState = remember { TrackActionState() }
 /** Hands the audio files to the system share sheet (send to another app, Bluetooth, Drive…). */
 fun shareTracks(context: Context, tracks: List<Track>) {
     val uris = tracks.map { File(it.entity.filePath) }.filter { it.isFile }.mapNotNull {
-        runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }.getOrNull()
+        runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
+            .onFailure { e -> Log.w("Share", "can't share ${it.name}: ${e.message}") }.getOrNull()
     }
     if (uris.isEmpty()) return
     val intent = if (uris.size == 1) {
@@ -86,7 +88,7 @@ fun shareTracks(context: Context, tracks: List<Track>) {
         Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList<Uri>(uris))
     }
     intent.setType("audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    runCatching { context.startActivity(Intent.createChooser(intent, null)) }
+    runCatching { context.startActivity(Intent.createChooser(intent, null)) }.onFailure { Log.w("Share", "no share sheet: ${it.message}") }
 }
 
 @Composable

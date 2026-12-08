@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Only the music folder can be shared; the entries mirror MusicStorage.musicDir and its fallbacks. -->
 <paths>
-    <external-path
-        name="external_music"
-        path="Music/ZDownload" />
+    <external-media-path
+        name="music"
+        path="Music/" />
     <external-files-path
-        name="external_files"
-        path="." />
+        name="music_fallback"
+        path="Music/" />
+    <files-path
+        name="music_internal"
+        path="Music/" />
 </paths>

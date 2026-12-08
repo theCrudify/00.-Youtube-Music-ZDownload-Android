@@ -1,5 +1,39 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Song search on Home: type a name instead of a link to list up to 15 songs from YouTube Music; tap one to download it. Search results cannot be played, only downloaded.
+
+### Changed
+- Now Playing: cover color glows from the top as a gradient; larger-radius cover with a shadow.
+- Mini player is a floating rounded card with the progress line along its bottom edge.
+- Settings sections are rounded cards instead of divider-separated lists.
+- Empty states show their icon in a tonal circle; list covers have rounder corners.
+
+### Performance
+- Compose 1.7 → 1.9 (BOM 2025.08.00, Android Gradle plugin 8.6.1): faster list scrolling and less work per frame.
+- Low-RAM phones (under ~2.5 GB): one download at a time, 16-bit cover bitmaps, no backdrop blur, still mascot.
+- Covers larger than 1000 px are shrunk on save; covers saved by older versions are shrunk once in the background.
+- Download notification redraws at most once a second.
+
+### Fixed
+- Track durations always use Latin digits, whatever the device language.
+- Now Playing on short screens (4" phones): the cover no longer overflows onto the top bar and song title.
+- Settings: "System" labels are no longer cut off in the theme and language pickers.
+- "Share / export file" did nothing: the music folder was missing from the share paths and the share sheet was launched from a non-Activity context.
+
+### Security
+- Removed the unused storage permissions (`READ/WRITE_EXTERNAL_STORAGE`, `READ_MEDIA_AUDIO`, legacy external storage): music lives in the app's own folder and imports use the system file picker.
+- Only the music folder can be handed to other apps through the share sheet.
+
+### Internal
+- One shared `ListRow` for Library, Playlists and search results; one duration formatter for the whole app.
+- Unused imports removed.
+
+### Removed
+- 158 unused string resources per language (the UI text lives in `tr()` / `t()`).
+
 ## [1.2.0] — 2026-11-17
 
 Measured on the emulator with one 3:33 song, "Original" format:
